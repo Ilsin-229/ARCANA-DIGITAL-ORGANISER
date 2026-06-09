@@ -1,0 +1,1731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Arcana Second Brain — Claude-powered Obsidian automation</title>
+  <meta name="description" content="Arcana Second Brain connects Claude to an Obsidian vault through MCP, organizing notes, linking ideas, and reminding you when tasks are unfinished." />
+  <meta property="og:title" content="Arcana Second Brain" />
+  <meta property="og:description" content="A Claude-powered second brain that organizes, links, and monitors your Obsidian vault." />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#06050E" />
+  <style>
+    :root {
+      --bg: #06050e;
+      --bg-2: #0d0920;
+      --surface: rgba(255,255,255,.055);
+      --surface-2: rgba(255,255,255,.085);
+      --surface-3: rgba(124,73,234,.13);
+      --border: rgba(190, 170, 255, .16);
+      --border-strong: rgba(190, 170, 255, .34);
+      --text: #f4f1ff;
+      --muted: #b0a9d4;
+      --faint: #756f99;
+      --purple: #7c49ea;
+      --violet: #a78bfa;
+      --pink: #f0398b;
+      --magenta: #e055a8;
+      --cyan: #22d3ee;
+      --teal: #2dd4bf;
+      --amber: #fbbf24;
+      --red: #fb7185;
+      --green: #7ee787;
+      --shadow: 0 28px 90px rgba(0,0,0,.55);
+      --max: 1160px;
+      --radius-xl: 34px;
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      line-height: 1.55;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -4;
+      background:
+        radial-gradient(circle at 50% 0%, rgba(124,73,234,.23), transparent 34rem),
+        radial-gradient(circle at 12% 28%, rgba(240,57,139,.16), transparent 28rem),
+        radial-gradient(circle at 86% 34%, rgba(34,211,238,.16), transparent 30rem),
+        linear-gradient(180deg, #070511 0%, #06050e 40%, #0c0820 100%);
+    }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; }
+    ::selection { color: white; background: rgba(124,73,234,.55); }
+
+    .aurora, .grain, .cursor-glow, .progress {
+      position: fixed;
+      pointer-events: none;
+    }
+    .aurora { inset: 0; z-index: -3; overflow: hidden; }
+    .blob {
+      position: absolute;
+      border-radius: 999px;
+      filter: blur(82px);
+      opacity: .47;
+      transform: translate3d(0,0,0);
+      mix-blend-mode: screen;
+    }
+    .blob.one { width: 560px; height: 560px; left: 58%; top: -170px; background: #7c49ea; animation: drift1 22s ease-in-out infinite; }
+    .blob.two { width: 480px; height: 480px; left: -150px; top: 28%; background: #f0398b; animation: drift2 26s ease-in-out infinite; }
+    .blob.three { width: 620px; height: 620px; right: -180px; top: 60%; background: #22d3ee; animation: drift3 30s ease-in-out infinite; opacity: .28; }
+    .blob.four { width: 420px; height: 420px; left: 20%; bottom: -160px; background: #2dd4bf; animation: drift2 28s ease-in-out infinite reverse; opacity: .25; }
+    @keyframes drift1 { 50% { transform: translate(-90px, 90px) scale(1.16); } }
+    @keyframes drift2 { 50% { transform: translate(130px, -36px) scale(1.12); } }
+    @keyframes drift3 { 50% { transform: translate(-90px, -100px) scale(1.2); } }
+
+    .grain {
+      inset: 0;
+      z-index: -2;
+      opacity: .045;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+    .cursor-glow {
+      width: 520px;
+      height: 520px;
+      border-radius: 50%;
+      z-index: 30;
+      left: 0;
+      top: 0;
+      transform: translate(-50%, -50%);
+      opacity: 0;
+      transition: opacity .35s ease;
+      background: radial-gradient(circle, rgba(124,73,234,.2), rgba(34,211,238,.08) 38%, transparent 70%);
+      mix-blend-mode: screen;
+    }
+    .progress {
+      top: 0;
+      left: 0;
+      height: 3px;
+      width: 0%;
+      z-index: 100;
+      background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink));
+      box-shadow: 0 0 18px rgba(167,139,250,.7);
+    }
+
+    .wrap { width: min(var(--max), calc(100% - 40px)); margin: 0 auto; }
+    .section { padding: 128px 0; position: relative; }
+    .section-tight { padding: 90px 0; }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 13px;
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      background: rgba(124,73,234,.12);
+      color: var(--violet);
+      font-family: var(--mono);
+      font-size: 12px;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+      margin-bottom: 22px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+    }
+    .eyebrow::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan);
+    }
+    h1, h2, h3 {
+      letter-spacing: -.045em;
+      line-height: 1.02;
+    }
+    h1 { font-size: clamp(48px, 8vw, 108px); font-weight: 850; }
+    h2 { font-size: clamp(38px, 5.2vw, 72px); font-weight: 820; }
+    h3 { font-size: 22px; font-weight: 760; letter-spacing: -.025em; }
+    p { color: var(--muted); }
+    .lead {
+      font-size: clamp(18px, 2.2vw, 24px);
+      max-width: 760px;
+      margin: 24px auto 0;
+      color: #c8c1ea;
+    }
+    .grad {
+      color: transparent;
+      -webkit-text-fill-color: transparent;
+      background: linear-gradient(100deg, #fff 0%, var(--cyan) 22%, var(--violet) 51%, var(--pink) 78%, var(--purple) 100%);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      animation: gradientFlow 7s ease-in-out infinite;
+    }
+    @keyframes gradientFlow {
+      0%, 100% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      border: 0;
+      cursor: pointer;
+      color: white;
+      border-radius: 14px;
+      padding: 15px 23px;
+      font-weight: 720;
+      transition: transform .2s ease, box-shadow .25s ease, background .25s ease, border-color .25s ease;
+      will-change: transform;
+      white-space: nowrap;
+    }
+    .btn.primary {
+      background: linear-gradient(135deg, var(--purple), #5b2fd0 60%, var(--pink));
+      box-shadow: 0 0 0 1px rgba(167,139,250,.5), 0 18px 46px rgba(124,73,234,.42);
+    }
+    .btn.primary:hover { box-shadow: 0 0 0 1px rgba(167,139,250,.7), 0 24px 60px rgba(240,57,139,.42); }
+    .btn.ghost {
+      background: rgba(255,255,255,.065);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+    }
+    .btn.ghost:hover { background: rgba(255,255,255,.105); }
+
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 90;
+      border-bottom: 1px solid var(--border);
+      background: rgba(6,5,14,.62);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+    }
+    .nav-inner {
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 800;
+      letter-spacing: -.02em;
+      font-size: 19px;
+    }
+    .gem-logo {
+      width: 38px;
+      height: 38px;
+      flex: 0 0 auto;
+      object-fit: contain;
+      filter: drop-shadow(0 0 18px rgba(124,73,234,.72));
+      animation: logoPulse 3.8s ease-in-out infinite;
+    }
+    @keyframes logoPulse {
+      50% { filter: drop-shadow(0 0 18px rgba(34,211,238,.82)) drop-shadow(0 0 20px rgba(124,73,234,.45)); }
+    }
+    .footer-logo { width: 30px; height: 30px; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 26px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .nav-links a { position: relative; transition: color .2s ease; }
+    .nav-links a:hover { color: white; }
+    .nav-links a::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      bottom: -7px;
+      height: 1.5px;
+      width: 0;
+      background: linear-gradient(90deg, var(--cyan), var(--pink));
+      transition: width .25s ease;
+    }
+    .nav-links a:hover::after { width: 100%; }
+
+    .hero {
+      min-height: calc(100vh - 68px);
+      display: grid;
+      place-items: center;
+      position: relative;
+      padding: 92px 0 70px;
+      overflow: hidden;
+      text-align: center;
+    }
+    #heroGraph {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: -1;
+      opacity: .78;
+    }
+    .hero-logo {
+      width: 156px;
+      height: 156px;
+      margin: 0 auto 24px;
+      object-fit: contain;
+      filter: drop-shadow(0 0 34px rgba(124,73,234,.68)) drop-shadow(0 0 24px rgba(34,211,238,.18));
+      animation: floaty 4.2s ease-in-out infinite;
+    }
+    @keyframes floaty { 50% { transform: translateY(-12px); } }
+    .hero-actions {
+      margin-top: 34px;
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(120px, 1fr));
+      gap: 14px;
+      margin: 58px auto 0;
+      max-width: 760px;
+    }
+    .stat-pill {
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: rgba(255,255,255,.045);
+      padding: 18px 14px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+    }
+    .stat-pill b {
+      display: block;
+      font-size: 28px;
+      letter-spacing: -.035em;
+      color: white;
+    }
+    .stat-pill span {
+      display: block;
+      margin-top: 2px;
+      font-size: 12px;
+      font-family: var(--mono);
+      color: var(--faint);
+      text-transform: uppercase;
+      letter-spacing: .08em;
+    }
+
+    .problem-grid {
+      display: grid;
+      grid-template-columns: .92fr 1.08fr;
+      gap: 44px;
+      align-items: center;
+    }
+    .problem-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.035));
+      padding: 28px;
+      box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.08);
+      overflow: hidden;
+      position: relative;
+    }
+    .messy-vault {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      min-height: 370px;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.08);
+      background: rgba(8,6,18,.8);
+    }
+    .messy-side {
+      border-right: 1px solid rgba(255,255,255,.08);
+      padding: 17px 12px;
+      background: rgba(255,255,255,.035);
+    }
+    .folder {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 9px;
+      border-radius: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+    .folder.hot {
+      color: white;
+      background: rgba(124,73,234,.18);
+      box-shadow: 0 0 22px rgba(124,73,234,.22);
+    }
+    .folder::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      background: currentColor;
+      opacity: .72;
+    }
+    .messy-main { padding: 18px; position: relative; }
+    .note-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 11px 12px;
+      background: rgba(255,255,255,.055);
+      border: 1px solid rgba(255,255,255,.075);
+      border-radius: 13px;
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 9px;
+    }
+    .note-chip.warn { color: #ffd6df; background: rgba(251,113,133,.12); border-color: rgba(251,113,133,.24); }
+    .note-chip.good { color: #d1fff7; background: rgba(45,212,191,.1); border-color: rgba(45,212,191,.22); }
+    .note-chip small { color: var(--faint); font-family: var(--mono); }
+
+    .how-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-top: 48px;
+    }
+    .how-card, .feature-card, .road-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: rgba(255,255,255,.052);
+      padding: 26px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.07);
+      position: relative;
+      overflow: hidden;
+    }
+    .how-card::before, .feature-card::before, .road-card::before {
+      content: "";
+      position: absolute;
+      inset: auto auto -80px -80px;
+      width: 190px;
+      height: 190px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(124,73,234,.25), transparent 70%);
+      opacity: .55;
+    }
+    .how-card b {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(124,73,234,.9), rgba(240,57,139,.85));
+      margin-bottom: 20px;
+      box-shadow: 0 0 28px rgba(124,73,234,.35);
+    }
+    .how-card p, .feature-card p, .road-card p { margin-top: 10px; font-size: 14px; }
+
+    .demo-wrap {
+      margin-top: 42px;
+      border: 1px solid var(--border-strong);
+      border-radius: 38px;
+      background:
+        radial-gradient(circle at 22% 0%, rgba(124,73,234,.22), transparent 36%),
+        radial-gradient(circle at 80% 16%, rgba(34,211,238,.13), transparent 34%),
+        linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.035));
+      box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.08);
+      padding: 24px;
+      position: relative;
+      overflow: hidden;
+    }
+    .demo-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 auto 24px;
+      padding: 9px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(34,211,238,.24);
+      background: rgba(34,211,238,.08);
+      color: #c9fbff;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .scene-tabs {
+      display: flex;
+      gap: 9px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 25px;
+    }
+    .scene-tab {
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: rgba(255,255,255,.045);
+      color: var(--muted);
+      padding: 10px 15px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 720;
+      transition: all .25s ease;
+    }
+    .scene-tab:hover { color: white; border-color: var(--border-strong); }
+    .scene-tab.active {
+      color: white;
+      background: linear-gradient(135deg, rgba(124,73,234,.95), rgba(240,57,139,.78));
+      border-color: transparent;
+      box-shadow: 0 0 26px rgba(124,73,234,.38);
+    }
+
+    .device-stage {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 240px;
+      gap: 22px;
+      align-items: end;
+      position: relative;
+    }
+    .laptop {
+      min-width: 0;
+      position: relative;
+      z-index: 2;
+    }
+    .laptop-lid {
+      border: 1px solid var(--border-strong);
+      background: rgba(255,255,255,.06);
+      border-radius: 21px 21px 10px 10px;
+      padding: 11px;
+      box-shadow: 0 36px 95px rgba(0,0,0,.48), 0 0 80px rgba(124,73,234,.17);
+    }
+    .window-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px 12px;
+      color: var(--faint);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .traffic { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.18); }
+    .window-title { margin-left: 10px; }
+    .laptop-screen {
+      height: 520px;
+      border-radius: 11px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.08);
+      background: #0a0816;
+      position: relative;
+    }
+    .laptop-base {
+      width: 78%;
+      height: 14px;
+      margin: 0 auto;
+      border: 1px solid var(--border);
+      border-top: 0;
+      border-radius: 0 0 20px 20px;
+      background: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.03));
+    }
+    .app-grid {
+      height: 100%;
+      display: grid;
+      grid-template-columns: 176px minmax(0, 1fr) 256px;
+    }
+    .app-sidebar {
+      padding: 16px 12px;
+      border-right: 1px solid rgba(255,255,255,.075);
+      background: rgba(255,255,255,.03);
+      overflow: hidden;
+    }
+    .app-label {
+      font-family: var(--mono);
+      color: var(--faint);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: .11em;
+      margin-bottom: 12px;
+    }
+    .folder-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 9px;
+      border-radius: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      transition: all .35s ease;
+      margin-bottom: 4px;
+    }
+    .folder-row::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      background: currentColor;
+      opacity: .7;
+    }
+    .folder-row.active {
+      color: white;
+      background: rgba(124,73,234,.18);
+      box-shadow: 0 0 24px rgba(124,73,234,.24);
+    }
+    .app-main {
+      padding: 18px 20px;
+      background:
+        linear-gradient(rgba(255,255,255,.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.02) 1px, transparent 1px);
+      background-size: 28px 28px;
+      overflow: hidden;
+      position: relative;
+    }
+    .scene-anim {
+      animation: sceneIn .58s cubic-bezier(.16,.82,.24,1) both;
+    }
+    @keyframes sceneIn {
+      from { opacity: 0; transform: translateY(14px) scale(.985); filter: blur(5px); }
+      to { opacity: 1; transform: none; filter: none; }
+    }
+    .doc-path {
+      color: var(--faint);
+      font-family: var(--mono);
+      font-size: 11px;
+      margin-bottom: 12px;
+    }
+    .doc-title {
+      font-size: 24px;
+      letter-spacing: -.035em;
+      margin-bottom: 16px;
+    }
+    .markdown {
+      display: grid;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #d7d0f4;
+    }
+    .md-line {
+      padding: 10px 11px;
+      border-radius: 10px;
+      background: rgba(255,255,255,.045);
+      border: 1px solid rgba(255,255,255,.06);
+    }
+    .md-line.hi {
+      color: white;
+      background: rgba(124,73,234,.16);
+      border-color: rgba(167,139,250,.28);
+      box-shadow: 0 0 18px rgba(124,73,234,.18);
+    }
+    .md-line.ok {
+      color: #c8fff4;
+      background: rgba(45,212,191,.1);
+      border-color: rgba(45,212,191,.25);
+    }
+    .md-line.warn {
+      color: #ffd5df;
+      background: rgba(251,113,133,.11);
+      border-color: rgba(251,113,133,.26);
+    }
+    .relation-cloud {
+      position: relative;
+      min-height: 318px;
+      border: 1px solid rgba(255,255,255,.06);
+      border-radius: 20px;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 46%, rgba(124,73,234,.19), transparent 42%);
+    }
+    .rnode {
+      position: absolute;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 12px;
+      border: 1px solid rgba(167,139,250,.28);
+      border-radius: 999px;
+      background: rgba(20,16,38,.88);
+      color: #eeeaff;
+      font-family: var(--mono);
+      font-size: 11px;
+      box-shadow: 0 0 28px rgba(124,73,234,.2);
+      animation: nodeFloat 5.2s ease-in-out infinite;
+    }
+    .rnode.center {
+      left: 50%; top: 48%;
+      transform: translate(-50%, -50%);
+      font-weight: 800;
+      background: linear-gradient(135deg, rgba(124,73,234,.9), rgba(34,211,238,.26));
+      border-color: rgba(34,211,238,.36);
+      z-index: 2;
+    }
+    .rnode.a { left: 7%; top: 13%; }
+    .rnode.b { right: 8%; top: 18%; animation-delay: -.7s; }
+    .rnode.c { left: 12%; bottom: 18%; animation-delay: -1.2s; }
+    .rnode.d { right: 6%; bottom: 16%; animation-delay: -1.9s; }
+    .rnode.e { left: 40%; top: 8%; animation-delay: -2.4s; }
+    @keyframes nodeFloat { 50% { margin-top: -8px; } }
+    .relation-cloud svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: .8;
+    }
+    .relation-cloud line {
+      stroke: url(#lineGrad);
+      stroke-width: 1.5;
+      stroke-dasharray: 5 6;
+      animation: dash 9s linear infinite;
+    }
+    @keyframes dash { to { stroke-dashoffset: -80; } }
+
+    .chat-panel {
+      border-left: 1px solid rgba(255,255,255,.075);
+      background: rgba(255,255,255,.027);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .chat-head {
+      padding: 16px 14px 11px;
+      border-bottom: 1px solid rgba(255,255,255,.075);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 780;
+      font-size: 13px;
+    }
+    .chat-head .mini-gem {
+      width: 15px;
+      height: 15px;
+      border-radius: 5px;
+      background: linear-gradient(135deg, var(--cyan), var(--purple));
+      transform: rotate(45deg);
+      box-shadow: 0 0 12px rgba(34,211,238,.58);
+    }
+    .chat-body {
+      flex: 1;
+      padding: 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow: hidden;
+    }
+    .bubble {
+      max-width: 94%;
+      padding: 11px 12px;
+      border-radius: 15px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .bubble.user {
+      align-self: flex-end;
+      color: white;
+      background: linear-gradient(135deg, var(--purple), #5b2fd0);
+      border-bottom-right-radius: 4px;
+      box-shadow: 0 10px 28px rgba(124,73,234,.26);
+    }
+    .bubble.ai {
+      align-self: flex-start;
+      color: #d7d0f4;
+      background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.07);
+      border-bottom-left-radius: 4px;
+    }
+    .tool-call {
+      padding: 10px 11px;
+      border: 1px solid rgba(34,211,238,.2);
+      border-radius: 13px;
+      background: rgba(34,211,238,.07);
+      color: #c6fbff;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .chat-input {
+      border-top: 1px solid rgba(255,255,255,.075);
+      padding: 12px 14px;
+      color: var(--faint);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .caret {
+      display: inline-block;
+      width: 1px;
+      height: 12px;
+      background: var(--violet);
+      vertical-align: -2px;
+      margin-left: 4px;
+      animation: blink 1s steps(2) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    .phone {
+      width: 238px;
+      position: relative;
+      z-index: 3;
+      margin-left: -20px;
+      margin-bottom: -16px;
+    }
+    .phone-frame {
+      border: 1px solid var(--border-strong);
+      border-radius: 38px;
+      padding: 10px;
+      background: rgba(255,255,255,.065);
+      box-shadow: 0 28px 80px rgba(0,0,0,.54), 0 0 56px rgba(124,73,234,.23);
+    }
+    .phone-screen {
+      height: 394px;
+      border-radius: 29px;
+      overflow: hidden;
+      background: #090716;
+      border: 1px solid rgba(255,255,255,.075);
+      padding: 28px 13px 13px;
+      position: relative;
+    }
+    .phone-notch {
+      position: absolute;
+      top: 0; left: 50%;
+      transform: translateX(-50%);
+      width: 84px; height: 20px;
+      border-radius: 0 0 13px 13px;
+      background: #06050e;
+      z-index: 2;
+    }
+    .phone-app-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--faint);
+      font-family: var(--mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      margin-bottom: 12px;
+    }
+    .phone-card {
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 17px;
+      background: rgba(255,255,255,.055);
+      padding: 14px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+    }
+    .push-card {
+      border: 1px solid rgba(240,57,139,.34);
+      background: rgba(30,18,38,.96);
+      box-shadow: 0 18px 48px rgba(0,0,0,.38), 0 0 35px rgba(240,57,139,.25);
+    }
+    .phone-card h4 {
+      font-size: 13px;
+      letter-spacing: -.02em;
+      margin-bottom: 6px;
+    }
+    .phone-card p {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .mini-list {
+      display: grid;
+      gap: 7px;
+      margin-top: 12px;
+    }
+    .mini-row {
+      padding: 8px 9px;
+      border-radius: 10px;
+      background: rgba(255,255,255,.045);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 10px;
+    }
+    .mini-row.good { color: #c8fff4; background: rgba(45,212,191,.1); }
+    .mini-row.warn { color: #ffd2dc; background: rgba(251,113,133,.1); }
+
+    .scene-footer {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 18px;
+    }
+    .scene-metric {
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 16px;
+      background: rgba(255,255,255,.045);
+      padding: 14px;
+    }
+    .scene-metric b {
+      color: white;
+      display: block;
+      font-size: 17px;
+      letter-spacing: -.02em;
+    }
+    .scene-metric span {
+      display: block;
+      margin-top: 3px;
+      color: var(--faint);
+      font-family: var(--mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+    }
+
+    .features-grid {
+      margin-top: 46px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 15px;
+    }
+    .feature-card {
+      min-height: 196px;
+      transition: transform .2s ease, border-color .25s ease, box-shadow .25s ease;
+    }
+    .feature-card:hover {
+      transform: translateY(-5px);
+      border-color: var(--border-strong);
+      box-shadow: 0 22px 70px rgba(0,0,0,.32);
+    }
+    .tool-tag {
+      display: inline-flex;
+      font-family: var(--mono);
+      color: var(--cyan);
+      background: rgba(34,211,238,.08);
+      border: 1px solid rgba(34,211,238,.18);
+      padding: 5px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      margin-bottom: 16px;
+    }
+    .feature-card .icon {
+      width: 38px; height: 38px;
+      border-radius: 13px;
+      display: grid;
+      place-items: center;
+      background: rgba(124,73,234,.16);
+      color: var(--violet);
+      margin-bottom: 15px;
+      box-shadow: 0 0 24px rgba(124,73,234,.16);
+    }
+
+    .architecture {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+      margin-top: 44px;
+      border: 1px solid var(--border-strong);
+      border-radius: 32px;
+      background: rgba(255,255,255,.052);
+      padding: 32px;
+      box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.07);
+    }
+    .arch-flow {
+      display: grid;
+      grid-template-columns: 1fr 86px 1fr 86px 1fr;
+      align-items: center;
+      gap: 10px;
+    }
+    .arch-node {
+      min-height: 130px;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      background: rgba(255,255,255,.05);
+      display: grid;
+      place-items: center;
+      text-align: center;
+      padding: 22px;
+      position: relative;
+      overflow: hidden;
+    }
+    .arch-node.purple { background: rgba(124,73,234,.12); }
+    .arch-node.teal { background: rgba(45,212,191,.09); }
+    .arch-node.cyan { background: rgba(34,211,238,.08); }
+    .arch-node h3 { font-size: 21px; }
+    .arch-node p {
+      font-family: var(--mono);
+      font-size: 11px;
+      margin-top: 8px;
+      color: var(--faint);
+    }
+    .arrow {
+      text-align: center;
+      color: var(--cyan);
+      font-size: 32px;
+      text-shadow: 0 0 20px rgba(34,211,238,.7);
+    }
+    .launchd-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    .launchd-box {
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 20px;
+      background: rgba(255,255,255,.04);
+    }
+    .launchd-box strong { color: white; display: block; margin-bottom: 8px; }
+    .launchd-box code {
+      color: var(--violet);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .road-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-top: 44px;
+    }
+    .road-card h3 { margin-bottom: 18px; }
+    .check-list {
+      list-style: none;
+      display: grid;
+      gap: 11px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .check-list li {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .check-list li::before {
+      content: "✓";
+      flex: 0 0 auto;
+      width: 19px;
+      height: 19px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: rgba(45,212,191,.14);
+      color: var(--teal);
+      font-size: 11px;
+      font-weight: 900;
+      margin-top: 1px;
+    }
+    .check-list.next li::before {
+      content: "↗";
+      color: var(--pink);
+      background: rgba(240,57,139,.14);
+    }
+
+    .closing {
+      text-align: center;
+      padding: 150px 0 120px;
+    }
+    .closing h2 { font-size: clamp(48px, 8vw, 108px); }
+    .closing .btn { margin-top: 34px; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      background: rgba(6,5,14,.66);
+      padding: 38px 0;
+      color: var(--faint);
+    }
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      gap: 22px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .footer-meta {
+      font-family: var(--mono);
+      font-size: 12px;
+      margin-top: 8px;
+    }
+    .footer-links {
+      display: flex;
+      gap: 22px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .footer-links a:hover { color: white; }
+
+    .reveal {
+      opacity: 0;
+      transform: translateY(28px);
+      transition: opacity .75s cubic-bezier(.16,.82,.24,1), transform .75s cubic-bezier(.16,.82,.24,1);
+    }
+    .reveal.in { opacity: 1; transform: none; }
+
+    @media (max-width: 1020px) {
+      .features-grid { grid-template-columns: repeat(2, 1fr); }
+      .problem-grid { grid-template-columns: 1fr; }
+      .device-stage { grid-template-columns: 1fr; }
+      .phone { margin: 24px auto 0; }
+      .app-grid { grid-template-columns: 154px minmax(0, 1fr); }
+      .chat-panel { display: none; }
+      .laptop-screen { height: 470px; }
+      .arch-flow { grid-template-columns: 1fr; }
+      .arrow { transform: rotate(90deg); }
+    }
+    @media (max-width: 760px) {
+      .nav-links { display: none; }
+      .hero { padding-top: 70px; }
+      .hero-stats { grid-template-columns: repeat(2, 1fr); }
+      .how-grid { grid-template-columns: 1fr; }
+      .features-grid { grid-template-columns: 1fr; }
+      .road-grid { grid-template-columns: 1fr; }
+      .launchd-row { grid-template-columns: 1fr; }
+      .app-grid { grid-template-columns: 1fr; }
+      .app-sidebar { display: none; }
+      .scene-footer { grid-template-columns: 1fr; }
+      .laptop-screen { height: 500px; }
+      .section { padding: 94px 0; }
+      .demo-wrap { padding: 16px; border-radius: 26px; }
+      .device-stage { gap: 4px; }
+      .messy-vault { grid-template-columns: 1fr; }
+      .messy-side { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .001ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: .001ms !important;
+      }
+      .cursor-glow { display: none; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="progress" id="progress"></div>
+  <div class="cursor-glow" id="cursorGlow"></div>
+  <div class="aurora" aria-hidden="true">
+    <div class="blob one"></div>
+    <div class="blob two"></div>
+    <div class="blob three"></div>
+    <div class="blob four"></div>
+  </div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <nav>
+    <div class="wrap nav-inner">
+      <a href="#top" class="brand" aria-label="Arcana Second Brain home">
+        <img class="gem-logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4MDAgODAwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImdlbS1jb3JlIiB4MT0iMCUiIHkxPSIwJSIgeDI9IjEwMCUiIHkyPSIxMDAlIj48c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjZjVmMGZmIi8+PHN0b3Agb2Zmc2V0PSIzMCUiIHN0b3AtY29sb3I9IiNkOGI0ZmUiLz48c3RvcCBvZmZzZXQ9IjcwJSIgc3RvcC1jb2xvcj0iIzhiNWNmNiIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzRjMWQ5NSIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJnZW0tZGFyayIgeDE9IjAlIiB5MT0iMCUiIHgyPSIwJSIgeTI9IjEwMCUiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiM2ZDI4ZDkiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMyZTEwNjUiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iZ2VtLWJyaWdodCIgeDE9IjEwMCUiIHkxPSIwJSIgeDI9IjAlIiB5Mj0iMTAwJSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIgc3RvcC1vcGFjaXR5PSIwLjkiLz48c3RvcCBvZmZzZXQ9IjUwJSIgc3RvcC1jb2xvcj0iI2U5ZDVmZiIgc3RvcC1vcGFjaXR5PSIwLjYiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiNhNzhiZmEiIHN0b3Atb3BhY2l0eT0iMCIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJzdWl0LWJvZHkiIHgxPSIwJSIgeTE9IjAlIiB4Mj0iMCUiIHkyPSIxMDAlIj48c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjNGMyNDlmIi8+PHN0b3Agb2Zmc2V0PSI1MCUiIHN0b3AtY29sb3I9IiMyZDEyNjQiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMxOTA3M2EiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0ic3VpdC1sYXBlbCIgeDE9IjAlIiB5MT0iMCUiIHgyPSIxMDAlIiB5Mj0iMTAwJSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzdjM2FlZCIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzNiMDc2NCIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJzdGFmZi1tZXRhbCIgeDE9IjAlIiB5MT0iMCUiIHgyPSIxMDAlIiB5Mj0iMCUiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiMzMTE0NWEiLz48c3RvcCBvZmZzZXQ9IjUwJSIgc3RvcC1jb2xvcj0iIzlkNzZkNiIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzI0MGM0NyIvPjwvbGluZWFyR3JhZGllbnQ+PGZpbHRlciBpZD0ibmVvbi1nbG93IiB4PSItNTAlIiB5PSItNTAlIiB3aWR0aD0iMjAwJSIgaGVpZ2h0PSIyMDAlIj48ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSIxMiIgcmVzdWx0PSJibHVyMSIvPjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjI1IiByZXN1bHQ9ImJsdXIyIi8+PGZlTWVyZ2U+PGZlTWVyZ2VOb2RlIGluPSJibHVyMiIvPjxmZU1lcmdlTm9kZSBpbj0iYmx1cjEiLz48ZmVNZXJnZU5vZGUgaW49IlNvdXJjZUdyYXBoaWMiLz48L2ZlTWVyZ2U+PC9maWx0ZXI+PC9kZWZzPjxjaXJjbGUgY3g9IjQwMCIgY3k9IjQwMCIgcj0iMTgwIiBmaWxsPSIjN2MzYWVkIiBvcGFjaXR5PSIwLjI1IiBmaWx0ZXI9InVybCgjbmVvbi1nbG93KSIvPjxnIGlkPSJtYWdpYy1zdGFmZiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNDAsIDQwKSI+PHJlY3QgeD0iMjIwIiB5PSIyNDAiIHdpZHRoPSIxNCIgaGVpZ2h0PSIzODAiIHJ4PSI3IiBmaWxsPSJ1cmwoI3N0YWZmLW1ldGFsKSIgc3Ryb2tlPSIjMWEwNTNhIiBzdHJva2Utd2lkdGg9IjMiLz48ZWxsaXBzZSBjeD0iMjI3IiBjeT0iMjcwIiByeD0iMTQiIHJ5PSI2IiBmaWxsPSIjNmQyOGQ5IiBzdHJva2U9IiMxYTA1M2EiIHN0cm9rZS13aWR0aD0iMiIvPjxlbGxpcHNlIGN4PSIyMjciIGN5PSIyOTUiIHJ4PSIxOCIgcnk9IjgiIGZpbGw9IiNhNzhiZmEiIHN0cm9rZT0iIzFhMDUzYSIgc3Ryb2tlLXdpZHRoPSIyIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjI3LCAyMTApIj48cG9seWdvbiBwb2ludHM9IjAsLTYwIDIwLC0yMCAwLDEwIC0yMCwtMjAiIGZpbGw9InVybCgjZ2VtLWNvcmUpIiBzdHJva2U9IiMxYTA1M2EiIHN0cm9rZS13aWR0aD0iMyIvPjxwb2x5Z29uIHBvaW50cz0iLTIwLC0yMCAwLDEwIC0zMCwtNSIgZmlsbD0iI2MwODRmYyIgb3BhY2l0eT0iMC43IiBzdHJva2U9IiMxYTA1M2EiIHN0cm9rZS13aWR0aD0iMiIvPjxwb2x5Z29uIHBvaW50cz0iMjAsLTIwIDAsMTAgMzAsLTUiIGZpbGw9IiM1YjIxYjYiIG9wYWNpdHk9IjAuNyIgc3Ryb2tlPSIjMWEwNTNhIiBzdHJva2Utd2lkdGg9IjIiLz48cG9seWdvbiBwb2ludHM9IjAsLTYwIDAsMTAgMjAsLTIwIiBmaWxsPSJ1cmwoI2dlbS1icmlnaHQpIi8+PC9nPjwvZz48ZyBpZD0ibWFpbi1jcnlzdGFsIj48cG9seWdvbiBwb2ludHM9IjQwMCwxMDAgNTYwLDI2MCA1NTAsNDUwIDQwMCw1NjAgMjUwLDQ1MCAyNDAsMjYwIiBmaWxsPSIjMmUxMDY1IiBzdHJva2U9IiMxNDAyMjYiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwb2x5Z29uIHBvaW50cz0iNDAwLDEwMCA0ODAsMTgwIDQwMCwyNTAgMzIwLDE4MCIgZmlsbD0idXJsKCNnZW0tZGFyaykiLz48cG9seWdvbiBwb2ludHM9IjI0MCwyNjAgMzIwLDE4MCAzMDAsMzQwIDI1MCwzODAiIGZpbGw9IiM0YzFkOTUiLz48cG9seWdvbiBwb2ludHM9IjU2MCwyNjAgNDgwLDE4MCA1MDAsMzQwIDU1MCwzODAiIGZpbGw9IiMxZTFiNGIiLz48cG9seWdvbiBwb2ludHM9IjQwMCwxMDAgNTYwLDI2MCA0NzAsMzYwIDQwMCwyNDAiIGZpbGw9InVybCgjZ2VtLWNvcmUpIi8+PHBvbHlnb24gcG9pbnRzPSI0MDAsMTAwIDI0MCwyNjAgMzMwLDM2MCA0MDAsMjQwIiBmaWxsPSJ1cmwoI2dlbS1jb3JlKSIvPjxwb2x5Z29uIHBvaW50cz0iNDAwLDI0MCA0NzAsMzYwIDQwMCw0ODAgMzMwLDM2MCIgZmlsbD0iIzkzMzNlYSIvPjxwb2x5Z29uIHBvaW50cz0iNDAwLDEwMCA0MzAsMTkwIDQwMCwyNDAgMzcwLDE5MCIgZmlsbD0idXJsKCNnZW0tYnJpZ2h0KSIvPjxwb2x5Z29uIHBvaW50cz0iNDcwLDM2MCA1NTAsMzgwIDQ3MCw0NjAgNDAwLDQ4MCIgZmlsbD0iI2MwODRmYyIgb3BhY2l0eT0iMC41Ii8+PHBvbHlnb24gcG9pbnRzPSIzMzAsMzYwIDI1MCwzODAgMzMwLDQ2MCA0MDAsNDgwIiBmaWxsPSIjNGMxZDk1IiBvcGFjaXR5PSIwLjYiLz48cG9seWdvbiBwb2ludHM9IjQwMCwxMDAgNDgwLDE4MCA1NjAsMjYwIiBmaWxsPSJ1cmwoI2dlbS1icmlnaHQpIiBvcGFjaXR5PSIwLjQiLz48L2c+PGcgaWQ9ImNoYXJhY3Rlci1mYWNlIj48Y2lyY2xlIGN4PSIzNDUiIGN5PSIzNDAiIHI9IjE0IiBmaWxsPSIjMGYwNTJkIi8+PGNpcmNsZSBjeD0iMzQxIiBjeT0iMzM1IiByPSI1IiBmaWxsPSIjZmZmZmZmIi8+PGNpcmNsZSBjeD0iMzQ5IiBjeT0iMzQ0IiByPSIyIiBmaWxsPSIjZmZmZmZmIi8+PGNpcmNsZSBjeD0iNDU1IiBjeT0iMzQwIiByPSIxNCIgZmlsbD0iIzBmMDUyZCIvPjxjaXJjbGUgY3g9IjQ1MSIgY3k9IjMzNSIgcj0iNSIgZmlsbD0iI2ZmZmZmZiIvPjxjaXJjbGUgY3g9IjQ1OSIgY3k9IjM0NCIgcj0iMiIgZmlsbD0iI2ZmZmZmZiIvPjxwYXRoIGQ9Ik0gMzg4IDM2NSBRIDQwMCAzNzggNDEyIDM2NSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGYwNTJkIiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvZz48ZyBpZD0ibHV4dXJ5LXN1aXQiPjxwb2x5Z29uIHBvaW50cz0iMzYwLDQwMCA0MDAsNDYwIDM4MCw0MDAiIGZpbGw9IiNmZmZmZmYiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIyIi8+PHBvbHlnb24gcG9pbnRzPSI0NDAsNDAwIDQwMCw0NjAgNDIwLDQwMCIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSIjMTQwMjI2IiBzdHJva2Utd2lkdGg9IjIiLz48cG9seWdvbiBwb2ludHM9IjM4MCw0MTAgNDIwLDQxMCA0MDAsNDI1IiBmaWxsPSIjMWUwYjM2Ii8+PGNpcmNsZSBjeD0iNDAwIiBjeT0iNDEyIiByPSI1IiBmaWxsPSIjNGMxZDk1Ii8+PHBhdGggZD0iTSAzOTAsNDEyIEwgMzc1LDQzMCBMIDM4NSw0MzUgWiIgZmlsbD0iIzJlMTA2NSIvPjxwYXRoIGQ9Ik0gNDEwLDQxMiBMIDQyNSw0MzAgTCA0MTUsNDM1IFoiIGZpbGw9IiMyZTEwNjUiLz48cGF0aCBkPSJNIDI0NSw0MTAgQyAyNDUsNDEwIDI5MCw0MzAgMzMwLDQ0MCBMIDQwMCw1NjAgTCAzMTAsNTcwIEMgMzEwLDU3MCAyNjAsNTAwIDI0NSw0MTAgWiIgZmlsbD0idXJsKCNzdWl0LWJvZHkpIiBzdHJva2U9IiMxNDAyMjYiIHN0cm9rZS13aWR0aD0iNCIvPjxwb2x5Z29uIHBvaW50cz0iMzEwLDQxNSAzNjUsNDEwIDM0MCw0ODAgMzAwLDQ3MCIgZmlsbD0idXJsKCNzdWl0LWxhcGVsKSIgc3Ryb2tlPSIjMTQwMjI2IiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNIDU1NSw0MTAgQyA1NTUsNDEwIDUxMCw0MzAgNDcwLDQ0MCBMIDQwMCw1NjAgTCA0OTAsNTcwIEMgNDkwLDU3MCA1NDAsNTAwIDU1NSw0MTAgWiIgZmlsbD0idXJsKCNzdWl0LWJvZHkpIiBzdHJva2U9IiMxNDAyMjYiIHN0cm9rZS13aWR0aD0iNCIvPjxwb2x5Z29uIHBvaW50cz0iNDkwLDQxNSA0MzUsNDEwIDQ2MCw0ODAgNTAwLDQ3MCIgZmlsbD0idXJsKCNzdWl0LWxhcGVsKSIgc3Ryb2tlPSIjMTQwMjI2IiBzdHJva2Utd2lkdGg9IjIiLz48cG9seWdvbiBwb2ludHM9IjQ4MCw0NDAgNDg3LDQ0NyA0ODAsNDU0IDQ3Myw0NDciIGZpbGw9InVybCgjZ2VtLWNvcmUpIiBmaWx0ZXI9ImRyb3Atc2hhZG93KDAgMCA0cHggI2MwODRmYykiLz48Y2lyY2xlIGN4PSI0NzAiIGN5PSI0MzUiIHI9IjMiIGZpbGw9IiNmYmJmMjQiLz48L2c+PGcgaWQ9ImxlZnQtaGFuZCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTQwLCA0NDApIj48Y2lyY2xlIGN4PSIwIiBjeT0iMCIgcj0iMTYiIGZpbGw9IiNhNzhiZmEiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIzIi8+PGNpcmNsZSBjeD0iLTgiIGN5PSIxMCIgcj0iNyIgZmlsbD0iIzhiNWNmNiIvPjxwb2x5Z29uIHBvaW50cz0iMTAsLTI1IDI1LC01IDE1LDE1IC01LDUiIGZpbGw9InVybCgjZ2VtLWNvcmUpIiBzdHJva2U9IiMxNDAyMjYiIHN0cm9rZS13aWR0aD0iMiIvPjxsaW5lIHgxPSIxMCIgeTE9Ii0yNSIgeDI9IjE1IiB5Mj0iMTUiIHN0cm9rZT0iI2ZmZmZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIG9wYWNpdHk9IjAuNiIvPjwvZz48ZyBpZD0icmlnaHQtaGFuZCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYwLCA0MjApIj48Y2lyY2xlIGN4PSIwIiBjeT0iMCIgcj0iMTYiIGZpbGw9IiNhNzhiZmEiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIzIi8+PGNpcmNsZSBjeD0iNiIgY3k9IjEwIiByPSI3IiBmaWxsPSIjOGI1Y2Y2Ii8+PC9nPjxnIGlkPSJsZWdzIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwLCA1KSI+PHBhdGggZD0iTSAzNTAsNTYyIEwgMzQ1LDYxMCBMIDM4MCw2MTUgTCAzOTAsNTYwIFoiIGZpbGw9IiMyZDEyNjQiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIzIi8+PHBhdGggZD0iTSA0NTAsNTYyIEwgNDU1LDYxMCBMIDQyMCw2MTUgTCA0MTAsNTYwIFoiIGZpbGw9IiMyZDEyNjQiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIzIi8+PHBhdGggZD0iTSAzNDUsNjEwIFEgMzMwLDYxNSAzNDAsNjI1IEwgMzg1LDYyMCBaIiBmaWxsPSIjMTQwMjI2Ii8+PHBhdGggZD0iTSA0NTUsNjEwIFEgNDcwLDYxNSA0NjAsNjI1IEwgNDE1LDYyMCBaIiBmaWxsPSIjMTQwMjI2Ii8+PC9nPjwvc3ZnPg==" alt="" aria-hidden="true" />
+        <span>Arcana</span>
+      </a>
+      <div class="nav-links">
+        <a href="#demo">Demo</a>
+        <a href="#features">Features</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#roadmap">Roadmap</a>
+      </div>
+      <a class="btn ghost magnetic" href="#demo">Watch demo</a>
+    </div>
+  </nav>
+
+  <main id="top">
+    <section class="hero">
+      <canvas id="heroGraph" aria-hidden="true"></canvas>
+      <div class="wrap">
+        <img class="hero-logo reveal" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4MDAgODAwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImdlbS1jb3JlIiB4MT0iMCUiIHkxPSIwJSIgeDI9IjEwMCUiIHkyPSIxMDAlIj48c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjZjVmMGZmIi8+PHN0b3Agb2Zmc2V0PSIzMCUiIHN0b3AtY29sb3I9IiNkOGI0ZmUiLz48c3RvcCBvZmZzZXQ9IjcwJSIgc3RvcC1jb2xvcj0iIzhiNWNmNiIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzRjMWQ5NSIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJnZW0tZGFyayIgeDE9IjAlIiB5MT0iMCUiIHgyPSIwJSIgeTI9IjEwMCUiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiM2ZDI4ZDkiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMyZTEwNjUiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iZ2VtLWJyaWdodCIgeDE9IjEwMCUiIHkxPSIwJSIgeDI9IjAlIiB5Mj0iMTAwJSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIgc3RvcC1vcGFjaXR5PSIwLjkiLz48c3RvcCBvZmZzZXQ9IjUwJSIgc3RvcC1jb2xvcj0iI2U5ZDVmZiIgc3RvcC1vcGFjaXR5PSIwLjYiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiNhNzhiZmEiIHN0b3Atb3BhY2l0eT0iMCIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJzdWl0LWJvZHkiIHgxPSIwJSIgeTE9IjAlIiB4Mj0iMCUiIHkyPSIxMDAlIj48c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjNGMyNDlmIi8+PHN0b3Agb2Zmc2V0PSI1MCUiIHN0b3AtY29sb3I9IiMyZDEyNjQiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMxOTA3M2EiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0ic3VpdC1sYXBlbCIgeDE9IjAlIiB5MT0iMCUiIHgyPSIxMDAlIiB5Mj0iMTAwJSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzdjM2FlZCIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzNiMDc2NCIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJzdGFmZi1tZXRhbCIgeDE9IjAlIiB5MT0iMCUiIHgyPSIxMDAlIiB5Mj0iMCUiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiMzMTE0NWEiLz48c3RvcCBvZmZzZXQ9IjUwJSIgc3RvcC1jb2xvcj0iIzlkNzZkNiIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzI0MGM0NyIvPjwvbGluZWFyR3JhZGllbnQ+PGZpbHRlciBpZD0ibmVvbi1nbG93IiB4PSItNTAlIiB5PSItNTAlIiB3aWR0aD0iMjAwJSIgaGVpZ2h0PSIyMDAlIj48ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSIxMiIgcmVzdWx0PSJibHVyMSIvPjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjI1IiByZXN1bHQ9ImJsdXIyIi8+PGZlTWVyZ2U+PGZlTWVyZ2VOb2RlIGluPSJibHVyMiIvPjxmZU1lcmdlTm9kZSBpbj0iYmx1cjEiLz48ZmVNZXJnZU5vZGUgaW49IlNvdXJjZUdyYXBoaWMiLz48L2ZlTWVyZ2U+PC9maWx0ZXI+PC9kZWZzPjxjaXJjbGUgY3g9IjQwMCIgY3k9IjQwMCIgcj0iMTgwIiBmaWxsPSIjN2MzYWVkIiBvcGFjaXR5PSIwLjI1IiBmaWx0ZXI9InVybCgjbmVvbi1nbG93KSIvPjxnIGlkPSJtYWdpYy1zdGFmZiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNDAsIDQwKSI+PHJlY3QgeD0iMjIwIiB5PSIyNDAiIHdpZHRoPSIxNCIgaGVpZ2h0PSIzODAiIHJ4PSI3IiBmaWxsPSJ1cmwoI3N0YWZmLW1ldGFsKSIgc3Ryb2tlPSIjMWEwNTNhIiBzdHJva2Utd2lkdGg9IjMiLz48ZWxsaXBzZSBjeD0iMjI3IiBjeT0iMjcwIiByeD0iMTQiIHJ5PSI2IiBmaWxsPSIjNmQyOGQ5IiBzdHJva2U9IiMxYTA1M2EiIHN0cm9rZS13aWR0aD0iMiIvPjxlbGxpcHNlIGN4PSIyMjciIGN5PSIyOTUiIHJ4PSIxOCIgcnk9IjgiIGZpbGw9IiNhNzhiZmEiIHN0cm9rZT0iIzFhMDUzYSIgc3Ryb2tlLXdpZHRoPSIyIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjI3LCAyMTApIj48cG9seWdvbiBwb2ludHM9IjAsLTYwIDIwLC0yMCAwLDEwIC0yMCwtMjAiIGZpbGw9InVybCgjZ2VtLWNvcmUpIiBzdHJva2U9IiMxYTA1M2EiIHN0cm9rZS13aWR0aD0iMyIvPjxwb2x5Z29uIHBvaW50cz0iLTIwLC0yMCAwLDEwIC0zMCwtNSIgZmlsbD0iI2MwODRmYyIgb3BhY2l0eT0iMC43IiBzdHJva2U9IiMxYTA1M2EiIHN0cm9rZS13aWR0aD0iMiIvPjxwb2x5Z29uIHBvaW50cz0iMjAsLTIwIDAsMTAgMzAsLTUiIGZpbGw9IiM1YjIxYjYiIG9wYWNpdHk9IjAuNyIgc3Ryb2tlPSIjMWEwNTNhIiBzdHJva2Utd2lkdGg9IjIiLz48cG9seWdvbiBwb2ludHM9IjAsLTYwIDAsMTAgMjAsLTIwIiBmaWxsPSJ1cmwoI2dlbS1icmlnaHQpIi8+PC9nPjwvZz48ZyBpZD0ibWFpbi1jcnlzdGFsIj48cG9seWdvbiBwb2ludHM9IjQwMCwxMDAgNTYwLDI2MCA1NTAsNDUwIDQwMCw1NjAgMjUwLDQ1MCAyNDAsMjYwIiBmaWxsPSIjMmUxMDY1IiBzdHJva2U9IiMxNDAyMjYiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwb2x5Z29uIHBvaW50cz0iNDAwLDEwMCA0ODAsMTgwIDQwMCwyNTAgMzIwLDE4MCIgZmlsbD0idXJsKCNnZW0tZGFyaykiLz48cG9seWdvbiBwb2ludHM9IjI0MCwyNjAgMzIwLDE4MCAzMDAsMzQwIDI1MCwzODAiIGZpbGw9IiM0YzFkOTUiLz48cG9seWdvbiBwb2ludHM9IjU2MCwyNjAgNDgwLDE4MCA1MDAsMzQwIDU1MCwzODAiIGZpbGw9IiMxZTFiNGIiLz48cG9seWdvbiBwb2ludHM9IjQwMCwxMDAgNTYwLDI2MCA0NzAsMzYwIDQwMCwyNDAiIGZpbGw9InVybCgjZ2VtLWNvcmUpIi8+PHBvbHlnb24gcG9pbnRzPSI0MDAsMTAwIDI0MCwyNjAgMzMwLDM2MCA0MDAsMjQwIiBmaWxsPSJ1cmwoI2dlbS1jb3JlKSIvPjxwb2x5Z29uIHBvaW50cz0iNDAwLDI0MCA0NzAsMzYwIDQwMCw0ODAgMzMwLDM2MCIgZmlsbD0iIzkzMzNlYSIvPjxwb2x5Z29uIHBvaW50cz0iNDAwLDEwMCA0MzAsMTkwIDQwMCwyNDAgMzcwLDE5MCIgZmlsbD0idXJsKCNnZW0tYnJpZ2h0KSIvPjxwb2x5Z29uIHBvaW50cz0iNDcwLDM2MCA1NTAsMzgwIDQ3MCw0NjAgNDAwLDQ4MCIgZmlsbD0iI2MwODRmYyIgb3BhY2l0eT0iMC41Ii8+PHBvbHlnb24gcG9pbnRzPSIzMzAsMzYwIDI1MCwzODAgMzMwLDQ2MCA0MDAsNDgwIiBmaWxsPSIjNGMxZDk1IiBvcGFjaXR5PSIwLjYiLz48cG9seWdvbiBwb2ludHM9IjQwMCwxMDAgNDgwLDE4MCA1NjAsMjYwIiBmaWxsPSJ1cmwoI2dlbS1icmlnaHQpIiBvcGFjaXR5PSIwLjQiLz48L2c+PGcgaWQ9ImNoYXJhY3Rlci1mYWNlIj48Y2lyY2xlIGN4PSIzNDUiIGN5PSIzNDAiIHI9IjE0IiBmaWxsPSIjMGYwNTJkIi8+PGNpcmNsZSBjeD0iMzQxIiBjeT0iMzM1IiByPSI1IiBmaWxsPSIjZmZmZmZmIi8+PGNpcmNsZSBjeD0iMzQ5IiBjeT0iMzQ0IiByPSIyIiBmaWxsPSIjZmZmZmZmIi8+PGNpcmNsZSBjeD0iNDU1IiBjeT0iMzQwIiByPSIxNCIgZmlsbD0iIzBmMDUyZCIvPjxjaXJjbGUgY3g9IjQ1MSIgY3k9IjMzNSIgcj0iNSIgZmlsbD0iI2ZmZmZmZiIvPjxjaXJjbGUgY3g9IjQ1OSIgY3k9IjM0NCIgcj0iMiIgZmlsbD0iI2ZmZmZmZiIvPjxwYXRoIGQ9Ik0gMzg4IDM2NSBRIDQwMCAzNzggNDEyIDM2NSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGYwNTJkIiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvZz48ZyBpZD0ibHV4dXJ5LXN1aXQiPjxwb2x5Z29uIHBvaW50cz0iMzYwLDQwMCA0MDAsNDYwIDM4MCw0MDAiIGZpbGw9IiNmZmZmZmYiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIyIi8+PHBvbHlnb24gcG9pbnRzPSI0NDAsNDAwIDQwMCw0NjAgNDIwLDQwMCIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSIjMTQwMjI2IiBzdHJva2Utd2lkdGg9IjIiLz48cG9seWdvbiBwb2ludHM9IjM4MCw0MTAgNDIwLDQxMCA0MDAsNDI1IiBmaWxsPSIjMWUwYjM2Ii8+PGNpcmNsZSBjeD0iNDAwIiBjeT0iNDEyIiByPSI1IiBmaWxsPSIjNGMxZDk1Ii8+PHBhdGggZD0iTSAzOTAsNDEyIEwgMzc1LDQzMCBMIDM4NSw0MzUgWiIgZmlsbD0iIzJlMTA2NSIvPjxwYXRoIGQ9Ik0gNDEwLDQxMiBMIDQyNSw0MzAgTCA0MTUsNDM1IFoiIGZpbGw9IiMyZTEwNjUiLz48cGF0aCBkPSJNIDI0NSw0MTAgQyAyNDUsNDEwIDI5MCw0MzAgMzMwLDQ0MCBMIDQwMCw1NjAgTCAzMTAsNTcwIEMgMzEwLDU3MCAyNjAsNTAwIDI0NSw0MTAgWiIgZmlsbD0idXJsKCNzdWl0LWJvZHkpIiBzdHJva2U9IiMxNDAyMjYiIHN0cm9rZS13aWR0aD0iNCIvPjxwb2x5Z29uIHBvaW50cz0iMzEwLDQxNSAzNjUsNDEwIDM0MCw0ODAgMzAwLDQ3MCIgZmlsbD0idXJsKCNzdWl0LWxhcGVsKSIgc3Ryb2tlPSIjMTQwMjI2IiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNIDU1NSw0MTAgQyA1NTUsNDEwIDUxMCw0MzAgNDcwLDQ0MCBMIDQwMCw1NjAgTCA0OTAsNTcwIEMgNDkwLDU3MCA1NDAsNTAwIDU1NSw0MTAgWiIgZmlsbD0idXJsKCNzdWl0LWJvZHkpIiBzdHJva2U9IiMxNDAyMjYiIHN0cm9rZS13aWR0aD0iNCIvPjxwb2x5Z29uIHBvaW50cz0iNDkwLDQxNSA0MzUsNDEwIDQ2MCw0ODAgNTAwLDQ3MCIgZmlsbD0idXJsKCNzdWl0LWxhcGVsKSIgc3Ryb2tlPSIjMTQwMjI2IiBzdHJva2Utd2lkdGg9IjIiLz48cG9seWdvbiBwb2ludHM9IjQ4MCw0NDAgNDg3LDQ0NyA0ODAsNDU0IDQ3Myw0NDciIGZpbGw9InVybCgjZ2VtLWNvcmUpIiBmaWx0ZXI9ImRyb3Atc2hhZG93KDAgMCA0cHggI2MwODRmYykiLz48Y2lyY2xlIGN4PSI0NzAiIGN5PSI0MzUiIHI9IjMiIGZpbGw9IiNmYmJmMjQiLz48L2c+PGcgaWQ9ImxlZnQtaGFuZCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTQwLCA0NDApIj48Y2lyY2xlIGN4PSIwIiBjeT0iMCIgcj0iMTYiIGZpbGw9IiNhNzhiZmEiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIzIi8+PGNpcmNsZSBjeD0iLTgiIGN5PSIxMCIgcj0iNyIgZmlsbD0iIzhiNWNmNiIvPjxwb2x5Z29uIHBvaW50cz0iMTAsLTI1IDI1LC01IDE1LDE1IC01LDUiIGZpbGw9InVybCgjZ2VtLWNvcmUpIiBzdHJva2U9IiMxNDAyMjYiIHN0cm9rZS13aWR0aD0iMiIvPjxsaW5lIHgxPSIxMCIgeTE9Ii0yNSIgeDI9IjE1IiB5Mj0iMTUiIHN0cm9rZT0iI2ZmZmZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIG9wYWNpdHk9IjAuNiIvPjwvZz48ZyBpZD0icmlnaHQtaGFuZCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYwLCA0MjApIj48Y2lyY2xlIGN4PSIwIiBjeT0iMCIgcj0iMTYiIGZpbGw9IiNhNzhiZmEiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIzIi8+PGNpcmNsZSBjeD0iNiIgY3k9IjEwIiByPSI3IiBmaWxsPSIjOGI1Y2Y2Ii8+PC9nPjxnIGlkPSJsZWdzIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwLCA1KSI+PHBhdGggZD0iTSAzNTAsNTYyIEwgMzQ1LDYxMCBMIDM4MCw2MTUgTCAzOTAsNTYwIFoiIGZpbGw9IiMyZDEyNjQiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIzIi8+PHBhdGggZD0iTSA0NTAsNTYyIEwgNDU1LDYxMCBMIDQyMCw2MTUgTCA0MTAsNTYwIFoiIGZpbGw9IiMyZDEyNjQiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIzIi8+PHBhdGggZD0iTSAzNDUsNjEwIFEgMzMwLDYxNSAzNDAsNjI1IEwgMzg1LDYyMCBaIiBmaWxsPSIjMTQwMjI2Ii8+PHBhdGggZD0iTSA0NTUsNjEwIFEgNDcwLDYxNSA0NjAsNjI1IEwgNDE1LDYyMCBaIiBmaWxsPSIjMTQwMjI2Ii8+PC9nPjwvc3ZnPg==" alt="" aria-hidden="true" />
+        <span class="eyebrow reveal">Obsidian × Claude × MCP</span>
+        <h1 class="reveal">Just capture it.<br><span class="grad">Claude organizes the rest.</span></h1>
+        <p class="lead reveal">Arcana Second Brain connects Claude to your Obsidian vault — sorting notes, linking ideas, generating project maps, and reminding you when tasks are left unfinished.</p>
+        <div class="hero-actions reveal">
+          <a href="#demo" class="btn primary magnetic">Watch the product demo</a>
+          <a href="#architecture" class="btn ghost magnetic">See architecture</a>
+        </div>
+        <div class="hero-stats reveal" aria-label="Project statistics">
+          <div class="stat-pill"><b>15</b><span>MCP tools</span></div>
+          <div class="stat-pill"><b>5</b><span>demo scenes</span></div>
+          <div class="stat-pill"><b>1</b><span>local vault</span></div>
+          <div class="stat-pill"><b>0</b><span>cloud database</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="problem">
+      <div class="wrap problem-grid">
+        <div class="reveal">
+          <span class="eyebrow">The problem</span>
+          <h2>Capturing is easy.<br><span class="grad">Maintaining a second brain is not.</span></h2>
+          <p class="lead" style="margin-left:0;max-width:570px">Notes pile up. Tasks get buried. Ideas lose context. The real problem is not writing notes — it is organizing, connecting, and resurfacing them at the right time.</p>
+        </div>
+        <div class="problem-card reveal">
+          <div class="messy-vault">
+            <aside class="messy-side">
+              <div class="app-label">Arcana vault</div>
+              <div class="folder hot">0-Inbox</div>
+              <div class="folder">1-Projects</div>
+              <div class="folder">2-Areas</div>
+              <div class="folder">3-Resources</div>
+              <div class="folder">Daily Notes</div>
+            </aside>
+            <div class="messy-main">
+              <div class="note-chip warn"><span>raw-interview-notes.md</span><small>unsorted</small></div>
+              <div class="note-chip warn"><span>poster-final-task.md</span><small>overdue</small></div>
+              <div class="note-chip"><span>homi-user-painpoints.md</span><small>unlinked</small></div>
+              <div class="note-chip"><span>pier703-market-notes.md</span><small>no MOC</small></div>
+              <div class="note-chip good"><span>daily-summary.md</span><small>ready</small></div>
+              <div style="height:110px;border-radius:22px;border:1px dashed rgba(167,139,250,.28);margin-top:18px;display:grid;place-items:center;color:var(--faint);font-family:var(--mono);font-size:12px;">Where did I write that?</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-tight" id="how">
+      <div class="wrap">
+        <div class="reveal" style="text-align:center">
+          <span class="eyebrow">How it works</span>
+          <h2>One conversation.<br><span class="grad">Your vault updates.</span></h2>
+          <p class="lead">Arcana is not a replacement for Obsidian. It is a local-first MCP layer that lets Claude operate your markdown vault through explicit tool calls.</p>
+        </div>
+        <div class="how-grid">
+          <div class="how-card reveal"><b>1</b><h3>You ask Claude</h3><p>Use natural language: “Sort my inbox,” “Find related notes,” or “Generate a MOC.”</p></div>
+          <div class="how-card reveal"><b>2</b><h3>Claude calls MCP</h3><p>FastMCP exposes safe tools for search, write, move, task scans, and hygiene checks.</p></div>
+          <div class="how-card reveal"><b>3</b><h3>Arcana edits files</h3><p>The server reads and writes local Markdown files inside your Obsidian vault.</p></div>
+          <div class="how-card reveal"><b>4</b><h3>launchd monitors tasks</h3><p>A background runner checks overdue tasks and sends macOS notifications.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="demo">
+      <div class="wrap">
+        <div class="reveal" style="text-align:center">
+          <span class="eyebrow">In action</span>
+          <h2>Watch the system work.<br><span class="grad">Five staged product scenes.</span></h2>
+          <p class="lead">These demo screens are exhibition mockups: they show the real workflows Arcana supports without needing a live Obsidian vault during presentation.</p>
+        </div>
+
+        <div class="demo-wrap reveal" id="demoWrap">
+          <div style="text-align:center">
+            <div class="demo-note">✦ simulated live demo · auto-cycles every few seconds</div>
+          </div>
+          <div class="scene-tabs" id="sceneTabs" role="tablist" aria-label="Demo scenes"></div>
+
+          <div class="device-stage">
+            <div>
+              <div class="laptop">
+                <div class="laptop-lid">
+                  <div class="window-bar">
+                    <span class="traffic"></span><span class="traffic"></span><span class="traffic"></span>
+                    <span class="window-title">Arcana — Claude + Obsidian MCP</span>
+                  </div>
+                  <div class="laptop-screen">
+                    <div class="app-grid">
+                      <aside class="app-sidebar">
+                        <div class="app-label">Arcana vault</div>
+                        <div class="folder-row" data-folder="Inbox">0-Inbox</div>
+                        <div class="folder-row" data-folder="Projects">1-Projects</div>
+                        <div class="folder-row" data-folder="Areas">2-Areas</div>
+                        <div class="folder-row" data-folder="Resources">3-Resources</div>
+                        <div class="folder-row" data-folder="Archives">4-Archives</div>
+                        <div class="folder-row" data-folder="Daily">Daily Notes</div>
+                        <div class="folder-row" data-folder="Templates">Templates</div>
+                      </aside>
+
+                      <section class="app-main" aria-live="polite">
+                        <div id="docScene" class="scene-anim"></div>
+                      </section>
+
+                      <aside class="chat-panel">
+                        <div class="chat-head"><span class="mini-gem"></span>Claude Desktop</div>
+                        <div class="chat-body" id="chatScene"></div>
+                        <div class="chat-input">Ask Arcana<span class="caret"></span></div>
+                      </aside>
+                    </div>
+                  </div>
+                </div>
+                <div class="laptop-base"></div>
+              </div>
+
+              <div class="scene-footer">
+                <div class="scene-metric"><b id="metricA">—</b><span id="metricALabel">Tool</span></div>
+                <div class="scene-metric"><b id="metricB">—</b><span id="metricBLabel">Result</span></div>
+                <div class="scene-metric"><b id="metricC">—</b><span id="metricCLabel">Status</span></div>
+              </div>
+            </div>
+
+            <div class="phone">
+              <div class="phone-frame">
+                <div class="phone-screen">
+                  <div class="phone-notch"></div>
+                  <div class="phone-app-title"><span class="mini-gem" style="width:11px;height:11px;border-radius:3px;display:inline-block;background:linear-gradient(135deg,var(--cyan),var(--purple));transform:rotate(45deg)"></span>Arcana mobile</div>
+                  <div id="phoneScene" class="scene-anim"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="wrap">
+        <div class="reveal" style="text-align:center">
+          <span class="eyebrow">Features</span>
+          <h2>Everything added to the<br><span class="grad">Arcana MCP system.</span></h2>
+          <p class="lead">The first version covers capture, organization, distillation, connection, vault hygiene, and background task monitoring.</p>
+        </div>
+
+        <div class="features-grid">
+          <div class="feature-card reveal"><div class="icon">⌕</div><span class="tool-tag">search_vault</span><h3>Vault Search</h3><p>Keyword search across local markdown files.</p></div>
+          <div class="feature-card reveal"><div class="icon">✎</div><span class="tool-tag">create_or_update_note</span><h3>Write & Update</h3><p>Create notes or overwrite them in place.</p></div>
+          <div class="feature-card reveal"><div class="icon">↔</div><span class="tool-tag">move_note</span><h3>PARA Movement</h3><p>Move notes into Projects, Areas, Resources, or Archives.</p></div>
+          <div class="feature-card reveal"><div class="icon">◇</div><span class="tool-tag">reorganize_note</span><h3>Note Restructure</h3><p>Turn messy notes into clean, structured markdown.</p></div>
+          <div class="feature-card reveal"><div class="icon">☑</div><span class="tool-tag">extract_tasks</span><h3>Task Extraction</h3><p>Collect unfinished tasks scattered across the vault.</p></div>
+          <div class="feature-card reveal"><div class="icon">!</div><span class="tool-tag">find_overdue_tasks</span><h3>Overdue Alerts</h3><p>Detect tasks past their due date and notify through macOS.</p></div>
+          <div class="feature-card reveal"><div class="icon">⛓</div><span class="tool-tag">get_backlinks</span><h3>Backlinks</h3><p>Find notes that reference a target note through wikilinks.</p></div>
+          <div class="feature-card reveal"><div class="icon">✦</div><span class="tool-tag">find_related</span><h3>Related Notes</h3><p>Suggest notes that should be connected.</p></div>
+          <div class="feature-card reveal"><div class="icon">M</div><span class="tool-tag">generate_moc</span><h3>MOC Generator</h3><p>Create project hubs from a folder of notes.</p></div>
+          <div class="feature-card reveal"><div class="icon">S</div><span class="tool-tag">semantic_search</span><h3>Semantic Search v1</h3><p>Dependency-free similarity search, ready for embedding upgrade.</p></div>
+          <div class="feature-card reveal"><div class="icon">⇥</div><span class="tool-tag">triage_inbox</span><h3>Inbox Triage</h3><p>Suggest PARA destinations for unsorted notes.</p></div>
+          <div class="feature-card reveal"><div class="icon">◎</div><span class="tool-tag">find_orphans / find_stale</span><h3>Vault Hygiene</h3><p>Surface orphaned notes and stale project files.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="architecture">
+      <div class="wrap">
+        <div class="reveal" style="text-align:center">
+          <span class="eyebrow">Architecture</span>
+          <h2>Local-first by design.<br><span class="grad">No cloud database.</span></h2>
+          <p class="lead">Arcana keeps Obsidian as the source of truth. Claude acts through MCP, and scheduled alerts run outside Claude through launchd.</p>
+        </div>
+
+        <div class="architecture reveal">
+          <div class="arch-flow">
+            <div class="arch-node purple"><div><h3>Claude Desktop</h3><p>natural language interface</p></div></div>
+            <div class="arrow">⇄</div>
+            <div class="arch-node teal"><div><h3>FastMCP Server</h3><p>server.py + arcana_tools_core.py</p></div></div>
+            <div class="arrow">⇄</div>
+            <div class="arch-node cyan"><div><h3>Arcana Vault</h3><p>local Obsidian markdown files</p></div></div>
+          </div>
+          <div class="launchd-row">
+            <div class="launchd-box"><strong>Request–response layer</strong><p>Claude calls tools only when you ask. This powers search, note movement, MOC creation, inbox triage, and related-note discovery.</p></div>
+            <div class="launchd-box"><strong>Background alert layer</strong><p><code>launchd</code> runs <code>check_tasks.py</code> daily and sends macOS notifications when overdue tasks are found.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="roadmap">
+      <div class="wrap">
+        <div class="reveal" style="text-align:center">
+          <span class="eyebrow">Build status</span>
+          <h2>Implemented v1.<br><span class="grad">Ready for exhibition.</span></h2>
+        </div>
+
+        <div class="road-grid">
+          <div class="road-card reveal">
+            <h3>Implemented now</h3>
+            <ul class="check-list">
+              <li>MCP tool wrappers added to <code>server.py</code></li>
+              <li>Task extraction and overdue task detection</li>
+              <li>Standalone task checker with macOS notification</li>
+              <li>launchd background runner for daily alerts</li>
+              <li>Backlinks, related notes, MOC, inbox triage, hygiene tools</li>
+              <li>Project conventions through <code>CLAUDE.md</code> and subagent drafts</li>
+            </ul>
+          </div>
+          <div class="road-card reveal">
+            <h3>Next upgrades</h3>
+            <ul class="check-list next">
+              <li>Real embedding-based semantic search index</li>
+              <li>Clickable notifications that open the Obsidian note</li>
+              <li>Automatic MOC refresh when project folders change</li>
+              <li>Richer Claude Code subagent workflows</li>
+              <li>Obsidian deep-link support and dashboard views</li>
+              <li>Versioned demo data for repeatable presentations</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="closing">
+      <div class="wrap reveal">
+        <h2>Your vault stays local.<br><span class="grad">Your ideas stay alive.</span></h2>
+        <a href="#demo" class="btn primary magnetic">Replay the demo</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <div>
+        <div class="brand">
+          <img class="gem-logo footer-logo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4MDAgODAwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImdlbS1jb3JlIiB4MT0iMCUiIHkxPSIwJSIgeDI9IjEwMCUiIHkyPSIxMDAlIj48c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjZjVmMGZmIi8+PHN0b3Agb2Zmc2V0PSIzMCUiIHN0b3AtY29sb3I9IiNkOGI0ZmUiLz48c3RvcCBvZmZzZXQ9IjcwJSIgc3RvcC1jb2xvcj0iIzhiNWNmNiIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzRjMWQ5NSIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJnZW0tZGFyayIgeDE9IjAlIiB5MT0iMCUiIHgyPSIwJSIgeTI9IjEwMCUiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiM2ZDI4ZDkiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMyZTEwNjUiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iZ2VtLWJyaWdodCIgeDE9IjEwMCUiIHkxPSIwJSIgeDI9IjAlIiB5Mj0iMTAwJSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI2ZmZmZmZiIgc3RvcC1vcGFjaXR5PSIwLjkiLz48c3RvcCBvZmZzZXQ9IjUwJSIgc3RvcC1jb2xvcj0iI2U5ZDVmZiIgc3RvcC1vcGFjaXR5PSIwLjYiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiNhNzhiZmEiIHN0b3Atb3BhY2l0eT0iMCIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJzdWl0LWJvZHkiIHgxPSIwJSIgeTE9IjAlIiB4Mj0iMCUiIHkyPSIxMDAlIj48c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjNGMyNDlmIi8+PHN0b3Agb2Zmc2V0PSI1MCUiIHN0b3AtY29sb3I9IiMyZDEyNjQiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMxOTA3M2EiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0ic3VpdC1sYXBlbCIgeDE9IjAlIiB5MT0iMCUiIHgyPSIxMDAlIiB5Mj0iMTAwJSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzdjM2FlZCIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzNiMDc2NCIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJzdGFmZi1tZXRhbCIgeDE9IjAlIiB5MT0iMCUiIHgyPSIxMDAlIiB5Mj0iMCUiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiMzMTE0NWEiLz48c3RvcCBvZmZzZXQ9IjUwJSIgc3RvcC1jb2xvcj0iIzlkNzZkNiIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzI0MGM0NyIvPjwvbGluZWFyR3JhZGllbnQ+PGZpbHRlciBpZD0ibmVvbi1nbG93IiB4PSItNTAlIiB5PSItNTAlIiB3aWR0aD0iMjAwJSIgaGVpZ2h0PSIyMDAlIj48ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSIxMiIgcmVzdWx0PSJibHVyMSIvPjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjI1IiByZXN1bHQ9ImJsdXIyIi8+PGZlTWVyZ2U+PGZlTWVyZ2VOb2RlIGluPSJibHVyMiIvPjxmZU1lcmdlTm9kZSBpbj0iYmx1cjEiLz48ZmVNZXJnZU5vZGUgaW49IlNvdXJjZUdyYXBoaWMiLz48L2ZlTWVyZ2U+PC9maWx0ZXI+PC9kZWZzPjxjaXJjbGUgY3g9IjQwMCIgY3k9IjQwMCIgcj0iMTgwIiBmaWxsPSIjN2MzYWVkIiBvcGFjaXR5PSIwLjI1IiBmaWx0ZXI9InVybCgjbmVvbi1nbG93KSIvPjxnIGlkPSJtYWdpYy1zdGFmZiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNDAsIDQwKSI+PHJlY3QgeD0iMjIwIiB5PSIyNDAiIHdpZHRoPSIxNCIgaGVpZ2h0PSIzODAiIHJ4PSI3IiBmaWxsPSJ1cmwoI3N0YWZmLW1ldGFsKSIgc3Ryb2tlPSIjMWEwNTNhIiBzdHJva2Utd2lkdGg9IjMiLz48ZWxsaXBzZSBjeD0iMjI3IiBjeT0iMjcwIiByeD0iMTQiIHJ5PSI2IiBmaWxsPSIjNmQyOGQ5IiBzdHJva2U9IiMxYTA1M2EiIHN0cm9rZS13aWR0aD0iMiIvPjxlbGxpcHNlIGN4PSIyMjciIGN5PSIyOTUiIHJ4PSIxOCIgcnk9IjgiIGZpbGw9IiNhNzhiZmEiIHN0cm9rZT0iIzFhMDUzYSIgc3Ryb2tlLXdpZHRoPSIyIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjI3LCAyMTApIj48cG9seWdvbiBwb2ludHM9IjAsLTYwIDIwLC0yMCAwLDEwIC0yMCwtMjAiIGZpbGw9InVybCgjZ2VtLWNvcmUpIiBzdHJva2U9IiMxYTA1M2EiIHN0cm9rZS13aWR0aD0iMyIvPjxwb2x5Z29uIHBvaW50cz0iLTIwLC0yMCAwLDEwIC0zMCwtNSIgZmlsbD0iI2MwODRmYyIgb3BhY2l0eT0iMC43IiBzdHJva2U9IiMxYTA1M2EiIHN0cm9rZS13aWR0aD0iMiIvPjxwb2x5Z29uIHBvaW50cz0iMjAsLTIwIDAsMTAgMzAsLTUiIGZpbGw9IiM1YjIxYjYiIG9wYWNpdHk9IjAuNyIgc3Ryb2tlPSIjMWEwNTNhIiBzdHJva2Utd2lkdGg9IjIiLz48cG9seWdvbiBwb2ludHM9IjAsLTYwIDAsMTAgMjAsLTIwIiBmaWxsPSJ1cmwoI2dlbS1icmlnaHQpIi8+PC9nPjwvZz48ZyBpZD0ibWFpbi1jcnlzdGFsIj48cG9seWdvbiBwb2ludHM9IjQwMCwxMDAgNTYwLDI2MCA1NTAsNDUwIDQwMCw1NjAgMjUwLDQ1MCAyNDAsMjYwIiBmaWxsPSIjMmUxMDY1IiBzdHJva2U9IiMxNDAyMjYiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwb2x5Z29uIHBvaW50cz0iNDAwLDEwMCA0ODAsMTgwIDQwMCwyNTAgMzIwLDE4MCIgZmlsbD0idXJsKCNnZW0tZGFyaykiLz48cG9seWdvbiBwb2ludHM9IjI0MCwyNjAgMzIwLDE4MCAzMDAsMzQwIDI1MCwzODAiIGZpbGw9IiM0YzFkOTUiLz48cG9seWdvbiBwb2ludHM9IjU2MCwyNjAgNDgwLDE4MCA1MDAsMzQwIDU1MCwzODAiIGZpbGw9IiMxZTFiNGIiLz48cG9seWdvbiBwb2ludHM9IjQwMCwxMDAgNTYwLDI2MCA0NzAsMzYwIDQwMCwyNDAiIGZpbGw9InVybCgjZ2VtLWNvcmUpIi8+PHBvbHlnb24gcG9pbnRzPSI0MDAsMTAwIDI0MCwyNjAgMzMwLDM2MCA0MDAsMjQwIiBmaWxsPSJ1cmwoI2dlbS1jb3JlKSIvPjxwb2x5Z29uIHBvaW50cz0iNDAwLDI0MCA0NzAsMzYwIDQwMCw0ODAgMzMwLDM2MCIgZmlsbD0iIzkzMzNlYSIvPjxwb2x5Z29uIHBvaW50cz0iNDAwLDEwMCA0MzAsMTkwIDQwMCwyNDAgMzcwLDE5MCIgZmlsbD0idXJsKCNnZW0tYnJpZ2h0KSIvPjxwb2x5Z29uIHBvaW50cz0iNDcwLDM2MCA1NTAsMzgwIDQ3MCw0NjAgNDAwLDQ4MCIgZmlsbD0iI2MwODRmYyIgb3BhY2l0eT0iMC41Ii8+PHBvbHlnb24gcG9pbnRzPSIzMzAsMzYwIDI1MCwzODAgMzMwLDQ2MCA0MDAsNDgwIiBmaWxsPSIjNGMxZDk1IiBvcGFjaXR5PSIwLjYiLz48cG9seWdvbiBwb2ludHM9IjQwMCwxMDAgNDgwLDE4MCA1NjAsMjYwIiBmaWxsPSJ1cmwoI2dlbS1icmlnaHQpIiBvcGFjaXR5PSIwLjQiLz48L2c+PGcgaWQ9ImNoYXJhY3Rlci1mYWNlIj48Y2lyY2xlIGN4PSIzNDUiIGN5PSIzNDAiIHI9IjE0IiBmaWxsPSIjMGYwNTJkIi8+PGNpcmNsZSBjeD0iMzQxIiBjeT0iMzM1IiByPSI1IiBmaWxsPSIjZmZmZmZmIi8+PGNpcmNsZSBjeD0iMzQ5IiBjeT0iMzQ0IiByPSIyIiBmaWxsPSIjZmZmZmZmIi8+PGNpcmNsZSBjeD0iNDU1IiBjeT0iMzQwIiByPSIxNCIgZmlsbD0iIzBmMDUyZCIvPjxjaXJjbGUgY3g9IjQ1MSIgY3k9IjMzNSIgcj0iNSIgZmlsbD0iI2ZmZmZmZiIvPjxjaXJjbGUgY3g9IjQ1OSIgY3k9IjM0NCIgcj0iMiIgZmlsbD0iI2ZmZmZmZiIvPjxwYXRoIGQ9Ik0gMzg4IDM2NSBRIDQwMCAzNzggNDEyIDM2NSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGYwNTJkIiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvZz48ZyBpZD0ibHV4dXJ5LXN1aXQiPjxwb2x5Z29uIHBvaW50cz0iMzYwLDQwMCA0MDAsNDYwIDM4MCw0MDAiIGZpbGw9IiNmZmZmZmYiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIyIi8+PHBvbHlnb24gcG9pbnRzPSI0NDAsNDAwIDQwMCw0NjAgNDIwLDQwMCIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSIjMTQwMjI2IiBzdHJva2Utd2lkdGg9IjIiLz48cG9seWdvbiBwb2ludHM9IjM4MCw0MTAgNDIwLDQxMCA0MDAsNDI1IiBmaWxsPSIjMWUwYjM2Ii8+PGNpcmNsZSBjeD0iNDAwIiBjeT0iNDEyIiByPSI1IiBmaWxsPSIjNGMxZDk1Ii8+PHBhdGggZD0iTSAzOTAsNDEyIEwgMzc1LDQzMCBMIDM4NSw0MzUgWiIgZmlsbD0iIzJlMTA2NSIvPjxwYXRoIGQ9Ik0gNDEwLDQxMiBMIDQyNSw0MzAgTCA0MTUsNDM1IFoiIGZpbGw9IiMyZTEwNjUiLz48cGF0aCBkPSJNIDI0NSw0MTAgQyAyNDUsNDEwIDI5MCw0MzAgMzMwLDQ0MCBMIDQwMCw1NjAgTCAzMTAsNTcwIEMgMzEwLDU3MCAyNjAsNTAwIDI0NSw0MTAgWiIgZmlsbD0idXJsKCNzdWl0LWJvZHkpIiBzdHJva2U9IiMxNDAyMjYiIHN0cm9rZS13aWR0aD0iNCIvPjxwb2x5Z29uIHBvaW50cz0iMzEwLDQxNSAzNjUsNDEwIDM0MCw0ODAgMzAwLDQ3MCIgZmlsbD0idXJsKCNzdWl0LWxhcGVsKSIgc3Ryb2tlPSIjMTQwMjI2IiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNIDU1NSw0MTAgQyA1NTUsNDEwIDUxMCw0MzAgNDcwLDQ0MCBMIDQwMCw1NjAgTCA0OTAsNTcwIEMgNDkwLDU3MCA1NDAsNTAwIDU1NSw0MTAgWiIgZmlsbD0idXJsKCNzdWl0LWJvZHkpIiBzdHJva2U9IiMxNDAyMjYiIHN0cm9rZS13aWR0aD0iNCIvPjxwb2x5Z29uIHBvaW50cz0iNDkwLDQxNSA0MzUsNDEwIDQ2MCw0ODAgNTAwLDQ3MCIgZmlsbD0idXJsKCNzdWl0LWxhcGVsKSIgc3Ryb2tlPSIjMTQwMjI2IiBzdHJva2Utd2lkdGg9IjIiLz48cG9seWdvbiBwb2ludHM9IjQ4MCw0NDAgNDg3LDQ0NyA0ODAsNDU0IDQ3Myw0NDciIGZpbGw9InVybCgjZ2VtLWNvcmUpIiBmaWx0ZXI9ImRyb3Atc2hhZG93KDAgMCA0cHggI2MwODRmYykiLz48Y2lyY2xlIGN4PSI0NzAiIGN5PSI0MzUiIHI9IjMiIGZpbGw9IiNmYmJmMjQiLz48L2c+PGcgaWQ9ImxlZnQtaGFuZCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTQwLCA0NDApIj48Y2lyY2xlIGN4PSIwIiBjeT0iMCIgcj0iMTYiIGZpbGw9IiNhNzhiZmEiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIzIi8+PGNpcmNsZSBjeD0iLTgiIGN5PSIxMCIgcj0iNyIgZmlsbD0iIzhiNWNmNiIvPjxwb2x5Z29uIHBvaW50cz0iMTAsLTI1IDI1LC01IDE1LDE1IC01LDUiIGZpbGw9InVybCgjZ2VtLWNvcmUpIiBzdHJva2U9IiMxNDAyMjYiIHN0cm9rZS13aWR0aD0iMiIvPjxsaW5lIHgxPSIxMCIgeTE9Ii0yNSIgeDI9IjE1IiB5Mj0iMTUiIHN0cm9rZT0iI2ZmZmZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIG9wYWNpdHk9IjAuNiIvPjwvZz48ZyBpZD0icmlnaHQtaGFuZCIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMjYwLCA0MjApIj48Y2lyY2xlIGN4PSIwIiBjeT0iMCIgcj0iMTYiIGZpbGw9IiNhNzhiZmEiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIzIi8+PGNpcmNsZSBjeD0iNiIgY3k9IjEwIiByPSI3IiBmaWxsPSIjOGI1Y2Y2Ii8+PC9nPjxnIGlkPSJsZWdzIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgwLCA1KSI+PHBhdGggZD0iTSAzNTAsNTYyIEwgMzQ1LDYxMCBMIDM4MCw2MTUgTCAzOTAsNTYwIFoiIGZpbGw9IiMyZDEyNjQiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIzIi8+PHBhdGggZD0iTSA0NTAsNTYyIEwgNDU1LDYxMCBMIDQyMCw2MTUgTCA0MTAsNTYwIFoiIGZpbGw9IiMyZDEyNjQiIHN0cm9rZT0iIzE0MDIyNiIgc3Ryb2tlLXdpZHRoPSIzIi8+PHBhdGggZD0iTSAzNDUsNjEwIFEgMzMwLDYxNSAzNDAsNjI1IEwgMzg1LDYyMCBaIiBmaWxsPSIjMTQwMjI2Ii8+PHBhdGggZD0iTSA0NTUsNjEwIFEgNDcwLDYxNSA0NjAsNjI1IEwgNDE1LDYyMCBaIiBmaWxsPSIjMTQwMjI2Ii8+PC9nPjwvc3ZnPg==" alt="" aria-hidden="true" />
+          Arcana Second Brain
+        </div>
+        <div class="footer-meta">Built with Python · FastMCP · uv · Obsidian · Claude</div>
+      </div>
+      <div class="footer-links">
+        <a href="#demo">Demo</a>
+        <a href="#features">Features</a>
+        <a href="#architecture">Architecture</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const scenes = [
+      {
+        key: "triage",
+        label: "Inbox Triage",
+        folder: "Projects",
+        title: "Inbox Triage",
+        path: "0-Inbox/raw-interview-notes.md → 1-Projects/Homi/interview-insights.md",
+        prompt: "Sort my inbox into PARA.",
+        tool: "triage_inbox → move_note",
+        answer: "I found the best destination: 1-Projects/Homi. Moved the note and preserved the original capture.",
+        doc: `
+          <div class="doc-path">0-Inbox → <b style="color:var(--violet)">1-Projects / Homi</b></div>
+          <h3 class="doc-title">interview-insights.md</h3>
+          <div class="markdown">
+            <div class="md-line hi"># Homi Interview Insights</div>
+            <div class="md-line">## Key pain points: contract trust, remote viewing, deposit anxiety</div>
+            <div class="md-line ok">✓ Destination suggested: 1-Projects/Homi</div>
+            <div class="md-line ok">✓ Original note preserved in a collapsed callout</div>
+            <div class="md-line ok">✓ Linked to [[Housing Pain Points]] and [[AI Contract Review]]</div>
+          </div>`,
+        phone: `
+          <div class="phone-card">
+            <h4>Inbox sorted</h4>
+            <p>4 notes moved into Projects and Areas.</p>
+            <div class="mini-list">
+              <div class="mini-row good">✓ Homi / interview-insights.md</div>
+              <div class="mini-row good">✓ UXIM / lecture-notes.md</div>
+              <div class="mini-row">Original captures preserved</div>
+            </div>
+          </div>`,
+        metrics: ["triage_inbox", "4 notes moved", "PARA ready"]
+      },
+      {
+        key: "tasks",
+        label: "Task Alert",
+        folder: "Daily",
+        title: "Overdue Task Alert",
+        path: "Daily Notes / 2026-06-09.md",
+        prompt: "Check overdue tasks.",
+        tool: "find_overdue_tasks + check_tasks.py",
+        answer: "2 overdue tasks found. launchd can send a macOS notification even when Claude is closed.",
+        doc: `
+          <div class="doc-path">Daily Notes / <b style="color:var(--pink)">2026-06-09.md</b></div>
+          <h3 class="doc-title">Today's Tasks</h3>
+          <div class="markdown">
+            <div class="md-line warn">- [ ] Finalize PIER703 poster layout 📅 2026-06-08</div>
+            <div class="md-line warn">- [ ] Review Homi interview notes 📅 2026-06-08</div>
+            <div class="md-line">- [ ] Prep UXIM slides 📅 2026-06-12</div>
+            <div class="md-line ok">macOS notification sent: Arcana Task Alert</div>
+          </div>`,
+        phone: `
+          <div class="phone-card push-card">
+            <h4>Arcana Task Alert</h4>
+            <p>2 overdue tasks found.</p>
+            <div class="mini-list">
+              <div class="mini-row warn">PIER703 poster · Jun 8</div>
+              <div class="mini-row warn">Homi review · Jun 8</div>
+            </div>
+          </div>`,
+        metrics: ["find_overdue_tasks", "2 overdue", "Notified"]
+      },
+      {
+        key: "related",
+        label: "Related Notes",
+        folder: "Projects",
+        title: "Related Note Discovery",
+        path: "1-Projects/Homi/interview-insights.md",
+        prompt: "Find notes related to Homi interview insights.",
+        tool: "find_related + get_backlinks",
+        answer: "I found notes with overlapping terms, tags, and links. These are good [[wikilink]] candidates.",
+        doc: `
+          <div class="doc-path">1-Projects / Homi / <b style="color:var(--cyan)">interview-insights.md</b></div>
+          <h3 class="doc-title">Suggested Connections</h3>
+          <div class="relation-cloud">
+            <svg viewBox="0 0 600 320" preserveAspectRatio="none" aria-hidden="true">
+              <defs><linearGradient id="lineGrad" x1="0" x2="1"><stop stop-color="#22D3EE"/><stop offset="1" stop-color="#A78BFA"/></linearGradient></defs>
+              <line x1="300" y1="160" x2="100" y2="54"/><line x1="300" y1="160" x2="500" y2="70"/><line x1="300" y1="160" x2="130" y2="258"/><line x1="300" y1="160" x2="492" y2="258"/><line x1="300" y1="160" x2="318" y2="42"/>
+            </svg>
+            <span class="rnode center">[[Homi Interview Insights]]</span>
+            <span class="rnode a">[[Housing Pain Points]]</span>
+            <span class="rnode b">[[Remote Viewing]]</span>
+            <span class="rnode c">[[AI Contract Review]]</span>
+            <span class="rnode d">[[Deposit Anxiety]]</span>
+            <span class="rnode e">[[User Research]]</span>
+          </div>`,
+        phone: `
+          <div class="phone-card">
+            <h4>5 related notes</h4>
+            <p>Suggested wikilinks for the Homi project.</p>
+            <div class="mini-list">
+              <div class="mini-row good">[[Housing Pain Points]]</div>
+              <div class="mini-row good">[[Remote Viewing]]</div>
+              <div class="mini-row good">[[AI Contract Review]]</div>
+            </div>
+          </div>`,
+        metrics: ["find_related", "5 links found", "Connected"]
+      },
+      {
+        key: "moc",
+        label: "MOC Generation",
+        folder: "Projects",
+        title: "Map of Content",
+        path: "1-Projects/Hwasu-Wharf/Hwasu-Wharf-MOC.md",
+        prompt: "Generate a project MOC for Hwasu-Wharf.",
+        tool: "generate_moc",
+        answer: "Generated a project hub from notes in the folder. You can preview it or write it into the vault.",
+        doc: `
+          <div class="doc-path">1-Projects / Hwasu-Wharf / <b style="color:var(--violet)">Hwasu-Wharf-MOC.md</b></div>
+          <h3 class="doc-title">Hwasu-Wharf MOC</h3>
+          <div class="markdown">
+            <div class="md-line hi"># Hwasu-Wharf Map of Content</div>
+            <div class="md-line">## Core Notes<br>• [[PIER703 Brand Identity]]<br>• [[Case Study Synthesis]]<br>• [[Application Strategy]]</div>
+            <div class="md-line">## Related Resources<br>• [[Market Operation]]<br>• [[Spatial Diagram]]<br>• [[Expected Impact]]</div>
+            <div class="md-line ok">✓ Project hub ready to save</div>
+          </div>`,
+        phone: `
+          <div class="phone-card">
+            <h4>MOC generated</h4>
+            <p>One project hub now connects scattered notes.</p>
+            <div class="mini-list">
+              <div class="mini-row good">Core Notes · 3</div>
+              <div class="mini-row good">Resources · 3</div>
+              <div class="mini-row">Output: Hwasu-Wharf-MOC.md</div>
+            </div>
+          </div>`,
+        metrics: ["generate_moc", "1 hub note", "Preview ready"]
+      },
+      {
+        key: "digest",
+        label: "Daily Digest",
+        folder: "Daily",
+        title: "Daily Digest",
+        path: "Daily Notes / 2026-06-09.md",
+        prompt: "Summarize today.",
+        tool: "synthesize_daily_file",
+        answer: "I synthesized today’s notes into a clean daily digest and carried over unfinished tasks.",
+        doc: `
+          <div class="doc-path">Daily Notes / <b style="color:var(--teal)">2026-06-09.md</b></div>
+          <h3 class="doc-title">Daily Digest — 2026-06-09</h3>
+          <div class="markdown">
+            <div class="md-line hi">## Key Progress</div>
+            <div class="md-line">• Added overdue task detection and launchd background alerts</div>
+            <div class="md-line">• Connected related-note, backlink, MOC, inbox triage, and hygiene tools</div>
+            <div class="md-line">• Verified macOS notifications with a test overdue task</div>
+            <div class="md-line ok">## Next Actions<br>Clean test task · Test MOCs · Upgrade semantic search</div>
+          </div>`,
+        phone: `
+          <div class="phone-card">
+            <h4>Daily digest saved</h4>
+            <p>Today’s work was summarized into Daily Notes.</p>
+            <div class="mini-list">
+              <div class="mini-row good">3 key progress items</div>
+              <div class="mini-row good">3 next actions</div>
+              <div class="mini-row">Saved locally</div>
+            </div>
+          </div>`,
+        metrics: ["synthesize_daily_file", "1 digest saved", "Local markdown"]
+      }
+    ];
+
+    const sceneTabs = document.getElementById("sceneTabs");
+    const docScene = document.getElementById("docScene");
+    const chatScene = document.getElementById("chatScene");
+    const phoneScene = document.getElementById("phoneScene");
+    const metricA = document.getElementById("metricA");
+    const metricB = document.getElementById("metricB");
+    const metricC = document.getElementById("metricC");
+    const folders = [...document.querySelectorAll(".folder-row")];
+    let sceneIndex = 0;
+    let timer = null;
+
+    function renderTabs() {
+      sceneTabs.innerHTML = scenes.map((s, i) =>
+        `<button class="scene-tab ${i === sceneIndex ? "active" : ""}" role="tab" aria-selected="${i === sceneIndex}" data-i="${i}">${s.label}</button>`
+      ).join("");
+      sceneTabs.querySelectorAll("button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          setScene(Number(btn.dataset.i), true);
+        });
+      });
+    }
+
+    function animateReplace(el, html) {
+      el.classList.remove("scene-anim");
+      void el.offsetWidth;
+      el.innerHTML = html;
+      el.classList.add("scene-anim");
+    }
+
+    function setScene(i, manual = false) {
+      sceneIndex = (i + scenes.length) % scenes.length;
+      const s = scenes[sceneIndex];
+
+      renderTabs();
+      folders.forEach(f => f.classList.toggle("active", f.dataset.folder === s.folder));
+      animateReplace(docScene, s.doc);
+      animateReplace(chatScene, `
+        <div class="bubble user">${s.prompt}</div>
+        <div class="tool-call">tool: ${s.tool}</div>
+        <div class="bubble ai">${s.answer}</div>
+      `);
+      animateReplace(phoneScene, s.phone);
+
+      metricA.textContent = s.metrics[0];
+      metricB.textContent = s.metrics[1];
+      metricC.textContent = s.metrics[2];
+
+      if (manual) restartAuto();
+    }
+
+    function startAuto() {
+      if (reducedMotion) return;
+      stopAuto();
+      timer = window.setInterval(() => setScene(sceneIndex + 1), 5200);
+    }
+    function stopAuto() {
+      if (timer) window.clearInterval(timer);
+      timer = null;
+    }
+    function restartAuto() {
+      startAuto();
+    }
+
+    renderTabs();
+    setScene(0);
+    const demoWrap = document.getElementById("demoWrap");
+    demoWrap.addEventListener("mouseenter", stopAuto);
+    demoWrap.addEventListener("mouseleave", startAuto);
+
+    const demoObserver = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) startAuto();
+        else stopAuto();
+      });
+    }, { threshold: .25 });
+    demoObserver.observe(demoWrap);
+
+    const revealObserver = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("in");
+          revealObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: .12 });
+    document.querySelectorAll(".reveal").forEach(el => revealObserver.observe(el));
+
+    const progress = document.getElementById("progress");
+    window.addEventListener("scroll", () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      progress.style.width = max > 0 ? `${(window.scrollY / max) * 100}%` : "0%";
+    }, { passive: true });
+
+    if (!reducedMotion) {
+      const glow = document.getElementById("cursorGlow");
+      let targetX = window.innerWidth / 2, targetY = window.innerHeight / 2, x = targetX, y = targetY;
+      window.addEventListener("mousemove", e => {
+        targetX = e.clientX; targetY = e.clientY; glow.style.opacity = 1;
+      });
+      function moveGlow() {
+        x += (targetX - x) * .12;
+        y += (targetY - y) * .12;
+        glow.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+        requestAnimationFrame(moveGlow);
+      }
+      moveGlow();
+
+      document.querySelectorAll(".magnetic").forEach(btn => {
+        btn.addEventListener("mousemove", e => {
+          const r = btn.getBoundingClientRect();
+          const dx = (e.clientX - r.left - r.width / 2) * .18;
+          const dy = (e.clientY - r.top - r.height / 2) * .35;
+          btn.style.transform = `translate(${dx}px, ${dy}px)`;
+        });
+        btn.addEventListener("mouseleave", () => { btn.style.transform = ""; });
+      });
+
+      const canvas = document.getElementById("heroGraph");
+      const ctx = canvas.getContext("2d");
+      const hero = canvas.parentElement;
+      const mouse = { x: -9999, y: -9999 };
+      let nodes = [];
+      const DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+      hero.addEventListener("mousemove", e => {
+        const r = hero.getBoundingClientRect();
+        mouse.x = e.clientX - r.left;
+        mouse.y = e.clientY - r.top;
+      });
+      hero.addEventListener("mouseleave", () => { mouse.x = -9999; mouse.y = -9999; });
+
+      function resizeGraph() {
+        const w = hero.offsetWidth, h = hero.offsetHeight;
+        canvas.width = w * DPR; canvas.height = h * DPR;
+        canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+        ctx.setTransform(DPR,0,0,DPR,0,0);
+        const count = Math.max(30, Math.min(70, Math.floor(w * h / 18000)));
+        nodes = Array.from({ length: count }, () => ({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          vx: (Math.random() - .5) * .32,
+          vy: (Math.random() - .5) * .32,
+          r: Math.random() * 1.8 + 1.2,
+          cyan: Math.random() < .32
+        }));
+      }
+
+      function drawGraph() {
+        const w = hero.offsetWidth, h = hero.offsetHeight;
+        ctx.clearRect(0,0,w,h);
+        for (const n of nodes) {
+          const dx = mouse.x - n.x, dy = mouse.y - n.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 210) {
+            n.vx += (dx / (dist || 1)) * .016;
+            n.vy += (dy / (dist || 1)) * .016;
+          }
+          n.vx *= .985; n.vy *= .985;
+          n.x += n.vx; n.y += n.vy;
+          if (n.x < 0 || n.x > w) n.vx *= -1;
+          if (n.y < 0 || n.y > h) n.vy *= -1;
+        }
+
+        for (let i=0;i<nodes.length;i++) {
+          for (let j=i+1;j<nodes.length;j++) {
+            const a = nodes[i], b = nodes[j];
+            const d = Math.hypot(a.x-b.x, a.y-b.y);
+            if (d < 145) {
+              const o = (1 - d / 145) * .42;
+              ctx.strokeStyle = `rgba(167,139,250,${o})`;
+              ctx.lineWidth = .8;
+              ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            }
+          }
+        }
+
+        for (const n of nodes) {
+          const d = Math.hypot(mouse.x - n.x, mouse.y - n.y);
+          if (d < 220) {
+            const o = (1 - d / 220) * .7;
+            ctx.strokeStyle = `rgba(34,211,238,${o})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(mouse.x, mouse.y); ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.fillStyle = n.cyan ? "rgba(34,211,238,.95)" : "rgba(196,181,253,.92)";
+          ctx.shadowColor = n.cyan ? "rgba(34,211,238,.85)" : "rgba(124,73,234,.85)";
+          ctx.shadowBlur = 13;
+          ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+
+        requestAnimationFrame(drawGraph);
+      }
+
+      resizeGraph();
+      drawGraph();
+      let resizeTimer;
+      window.addEventListener("resize", () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(resizeGraph, 160);
+      });
+    }
+  </script>
+</body>
+</html>
